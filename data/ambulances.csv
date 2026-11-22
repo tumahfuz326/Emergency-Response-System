@@ -1,0 +1,6 @@
+ambulance_id,latitude,longitude,status,nearest_node,snap_distance_m
+A001,24.375,88.59,busy,5351027060,63.6
+A002,24.38,88.61,busy,7980971838,68.83
+A003,24.39,88.6,busy,7894268597,18.39
+A004,24.365,88.62,busy,7991912131,142.6
+A005,24.37,88.6,busy,5338424168,37.19

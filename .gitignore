@@ -1,0 +1,19 @@
+# Python cache
+__pycache__/
+*.py[cod]
+cache/
+
+# Virtual environment
+venv/
+.venv/
+
+# Private credentials
+.env
+.env.*
+
+# IDE settings
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
