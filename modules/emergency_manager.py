@@ -1,25 +1,34 @@
 
-import pandas as pd
-
-FILE_PATH = "data/emergency_requests.csv"
+from supabase_client import supabase
 
 
-# Load emergency requests
+# Load all emergency requests
 def load_requests():
-    return pd.read_csv(FILE_PATH)
+    response = (
+        supabase.table("emergency_requests")
+        .select("*")
+        .execute()
+    )
+
+    return response.data
 
 
 # Submit a new emergency request
 def submit_request(request_id, latitude, longitude, severity):
 
-    df = load_requests()
-
-    if request_id in df["request_id"].values:
-        print("Request ID already exists!")
-        return
-
     if severity not in ["Critical", "High", "Normal"]:
         print("Invalid severity!")
+        return
+
+    existing = (
+        supabase.table("emergency_requests")
+        .select("request_id")
+        .eq("request_id", request_id)
+        .execute()
+    )
+
+    if existing.data:
+        print("Request ID already exists!")
         return
 
     new_request = {
@@ -30,8 +39,9 @@ def submit_request(request_id, latitude, longitude, severity):
         "status": "Pending"
     }
 
-    df.loc[len(df)] = new_request
-    df.to_csv(FILE_PATH, index=False)
+    supabase.table("emergency_requests").insert(
+        new_request
+    ).execute()
 
     print("Emergency request submitted successfully!")
 
@@ -39,7 +49,7 @@ def submit_request(request_id, latitude, longitude, severity):
 # Get pending requests by priority
 def get_pending_requests():
 
-    df = load_requests()
+    requests = load_requests()
 
     priority = {
         "Critical": 1,
@@ -47,10 +57,15 @@ def get_pending_requests():
         "Normal": 3
     }
 
-    df = df[df["status"] == "Pending"].copy()
+    pending = [
+        request for request in requests
+        if request["status"] == "Pending"
+    ]
 
-    df["priority"] = df["severity"].map(priority)
+    pending.sort(
+        key=lambda request: priority.get(
+            request["severity"], 4
+        )
+    )
 
-    df = df.sort_values("priority")
-
-    return df.drop(columns=["priority"])
+    return pending

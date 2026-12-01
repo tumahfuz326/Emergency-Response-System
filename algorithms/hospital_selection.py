@@ -1,21 +1,23 @@
 
-import pandas as pd
+from supabase_client import supabase
 from algorithms.dijkstra import dijkstra
 
 
 # Find the nearest available hospital
 def find_nearest_hospital(G, emergency):
 
-    # Load hospital database
-    hospitals = pd.read_csv("data/hospitals.csv")
+    # Load hospitals from Supabase
+    response = (
+        supabase.table("hospitals")
+        .select("*")
+        .eq("emergency_available", True)
+        .gt("available_beds", 0)
+        .execute()
+    )
 
-    # Select hospitals with emergency services and available beds
-    available = hospitals[
-        (hospitals["emergency_available"] == True) &
-        (hospitals["available_beds"] > 0)
-    ]
+    available = response.data
 
-    if available.empty:
+    if not available:
         print("No available hospitals!")
         return None
 
@@ -31,7 +33,7 @@ def find_nearest_hospital(G, emergency):
     print("------------------")
 
     # Check every available hospital
-    for index, hospital in available.iterrows():
+    for hospital in available:
 
         hospital_node = int(hospital["nearest_node"])
 
@@ -41,7 +43,7 @@ def find_nearest_hospital(G, emergency):
         )
 
         print(
-            hospital["name"],
+            hospital["hospital_name"],
             "Distance:",
             round(distance, 2),
             "meters"
@@ -49,7 +51,7 @@ def find_nearest_hospital(G, emergency):
 
         if distance < minimum_distance:
             minimum_distance = distance
-            best_hospital = hospital["name"]
+            best_hospital = hospital["hospital_name"]
 
     if best_hospital is None or minimum_distance == float("inf"):
         print("No reachable hospital found!")
