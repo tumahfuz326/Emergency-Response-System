@@ -1,0 +1,6 @@
+
+hospital_id,hospital_name,latitude,longitude,available_beds,icu_beds,emergency_available,nearest_node
+1,Rajshahi Medical College Hospital,24.3720877,88.5863592,20,5,True,7977347510
+2,Barind Medical College & Hospital,24.38239,88.62457,20,5,True,7991658692
+3,Christian Mission Hospital,24.368721,88.575001,20,5,True,13415296658
+4,Islami Bank Medical College Hospital,24.4096733,88.6081872,20,5,True,1671916943

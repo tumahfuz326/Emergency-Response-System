@@ -1,26 +1,40 @@
 
-import pandas as pd
-
-FILE_PATH = "data/ambulances.csv"
+from supabase_client import supabase
 
 
 # Load ambulance database
 def load_ambulances():
-    return pd.read_csv(FILE_PATH)
+    response = (
+        supabase.table("ambulances")
+        .select("*")
+        .execute()
+    )
+
+    return response.data
 
 
 # Get only available ambulances
 def get_available_ambulances():
-    df = load_ambulances()
-    return df[df["status"] == "available"]
+
+    ambulances = load_ambulances()
+
+    return [
+        ambulance for ambulance in ambulances
+        if ambulance["status"] == "available"
+    ]
 
 
 # Register a new ambulance
 def register_ambulance(ambulance_id, latitude, longitude):
 
-    df = load_ambulances()
+    existing = (
+        supabase.table("ambulances")
+        .select("ambulance_id")
+        .eq("ambulance_id", ambulance_id)
+        .execute()
+    )
 
-    if ambulance_id in df["ambulance_id"].values:
+    if existing.data:
         print("Ambulance ID already exists!")
         return
 
@@ -31,8 +45,9 @@ def register_ambulance(ambulance_id, latitude, longitude):
         "status": "available"
     }
 
-    df.loc[len(df)] = new_ambulance
-    df.to_csv(FILE_PATH, index=False)
+    supabase.table("ambulances").insert(
+        new_ambulance
+    ).execute()
 
     print("Ambulance registered successfully!")
 
@@ -44,15 +59,22 @@ def update_status(ambulance_id, new_status):
         print("Invalid status!")
         return
 
-    df = load_ambulances()
+    existing = (
+        supabase.table("ambulances")
+        .select("ambulance_id")
+        .eq("ambulance_id", ambulance_id)
+        .execute()
+    )
 
-    if ambulance_id not in df["ambulance_id"].values:
+    if not existing.data:
         print("Ambulance not found!")
         return
 
-    df.loc[df["ambulance_id"] == ambulance_id, "status"] = new_status
-
-    df.to_csv(FILE_PATH, index=False)
+    (
+        supabase.table("ambulances")
+        .update({"status": new_status})
+        .eq("ambulance_id", ambulance_id)
+        .execute()
+    )
 
     print("Ambulance status updated successfully!")
-

@@ -1,20 +1,22 @@
 
-import pandas as pd
+import osmnx as ox
+
+from supabase_client import supabase
 from algorithms.dijkstra import dijkstra
 
 
-# Find the nearest available ambulance
 def find_nearest_ambulance(G, emergency):
 
-    # Load ambulance database
-    ambulances = pd.read_csv("data/ambulances.csv")
+    response = (
+        supabase.table("ambulances")
+        .select("*")
+        .eq("status", "available")
+        .execute()
+    )
 
-    # Select available ambulances
-    available = ambulances[
-        ambulances["status"] == "available"
-    ]
+    available = response.data
 
-    if available.empty:
+    if not available:
         print("No available ambulances!")
         return None
 
@@ -23,18 +25,19 @@ def find_nearest_ambulance(G, emergency):
     best_ambulance = None
     minimum_distance = float("inf")
 
-    # Check every available ambulance
-    for index, ambulance in available.iterrows():
+    for ambulance in available:
+
+        if ambulance["nearest_node"] is None:
+            print(
+                ambulance["ambulance_id"],
+                "has no road-network node. Skipping."
+            )
+            continue
 
         ambulance_node = int(ambulance["nearest_node"])
 
-        # Run Dijkstra
-        distances, previous = dijkstra(
-            G,
-            ambulance_node
-        )
+        distances, previous = dijkstra(G, ambulance_node)
 
-        # Get distance to emergency
         distance = distances.get(
             emergency_node,
             float("inf")
@@ -47,47 +50,67 @@ def find_nearest_ambulance(G, emergency):
             "meters"
         )
 
-        # Select minimum distance
         if distance < minimum_distance:
             minimum_distance = distance
             best_ambulance = ambulance["ambulance_id"]
 
-    if best_ambulance is None or minimum_distance == float("inf"):
+    if best_ambulance is None:
         print("No reachable ambulance found!")
         return None
 
     return best_ambulance, minimum_distance
 
 
-# Assign the nearest ambulance to an emergency
 def assign_ambulance(G, request_id):
 
-    # Load databases
-    ambulances = pd.read_csv("data/ambulances.csv")
-    requests = pd.read_csv("data/emergency_requests.csv")
+    response = (
+        supabase.table("emergency_requests")
+        .select("*")
+        .eq("request_id", request_id)
+        .execute()
+    )
 
-    # Find emergency request
-    request = requests[
-        requests["request_id"] == request_id
-    ]
-
-    if request.empty:
+    if not response.data:
         print("Emergency request not found!")
         return
 
-    request_index = request.index[0]
+    emergency = response.data[0]
 
-    # Check request status
-    if requests.loc[request_index, "status"] != "Pending":
+    if emergency["status"] != "Pending":
         print("Emergency request is not pending!")
         return
 
-    emergency = request.iloc[0]
+    # ==========================================
+    # FIND EMERGENCY ROAD-NETWORK NODE
+    # ==========================================
+
+    if emergency["nearest_node"] is None:
+
+        print("\nFINDING NEAREST ROAD NODE")
+        print("-------------------------")
+
+        emergency_node = ox.distance.nearest_nodes(
+            G,
+            X=float(emergency["longitude"]),
+            Y=float(emergency["latitude"])
+        )
+
+        # Save the node in Supabase
+        supabase.table("emergency_requests").update({
+            "nearest_node": int(emergency_node)
+        }).eq("request_id", request_id).execute()
+
+        emergency["nearest_node"] = int(emergency_node)
+
+        print("Emergency Road Node:", emergency_node)
+
+    # ==========================================
+    # FIND NEAREST AVAILABLE AMBULANCE
+    # ==========================================
 
     print("\nFINDING NEAREST AVAILABLE AMBULANCE")
     print("-----------------------------------")
 
-    # Find nearest ambulance
     result = find_nearest_ambulance(G, emergency)
 
     if result is None:
@@ -96,34 +119,40 @@ def assign_ambulance(G, request_id):
 
     ambulance_id, distance = result
 
-    # Update ambulance status
-    ambulances.loc[
-        ambulances["ambulance_id"] == ambulance_id,
-        "status"
-    ] = "busy"
+    # ==========================================
+    # UPDATE AMBULANCE STATUS
+    # ==========================================
 
-    # Update emergency status
-    requests.loc[
-        request_index,
-        "status"
-    ] = "Assigned"
-
-    # Store assigned ambulance ID
-    requests.loc[
-        request_index,
-        "assigned_ambulance"
-    ] = ambulance_id
-
-    # Save updated databases
-    ambulances.to_csv(
-        "data/ambulances.csv",
-        index=False
+    ambulance_update = (
+        supabase.table("ambulances")
+        .update({"status": "busy"})
+        .eq("ambulance_id", ambulance_id)
+        .eq("status", "available")
+        .execute()
     )
 
-    requests.to_csv(
-        "data/emergency_requests.csv",
-        index=False
+    if not ambulance_update.data:
+        print("Ambulance is no longer available!")
+        return
+
+    # ==========================================
+    # UPDATE EMERGENCY STATUS
+    # ==========================================
+
+    emergency_update = (
+        supabase.table("emergency_requests")
+        .update({
+            "status": "Assigned",
+            "assigned_ambulance": ambulance_id
+        })
+        .eq("request_id", request_id)
+        .eq("status", "Pending")
+        .execute()
     )
+
+    if not emergency_update.data:
+        print("Emergency status update failed!")
+        return
 
     print("\nAMBULANCE ASSIGNED SUCCESSFULLY!")
     print("--------------------------------")
